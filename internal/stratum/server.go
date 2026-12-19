@@ -5,7 +5,9 @@ package stratum
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/binary"
+	"fmt"
 	"errors"
 	"log/slog"
 	"net"
@@ -32,6 +34,9 @@ type PayoutResolver func(ctx context.Context, username string) (*Payout, error)
 // Config configures the server.
 type Config struct {
 	Listen             string
+	ListenTLS          string
+	TLSCert            string
+	TLSKey             string
 	Extranonce2Size    int
 	VersionRollingMask uint32
 	MaxConnections     int
@@ -52,7 +57,8 @@ type Server struct {
 	st      *stats.Collector
 	log     *slog.Logger
 
-	ln net.Listener
+	ln    net.Listener
+	lnTLS net.Listener
 
 	mu       sync.Mutex
 	sessions map[*Session]struct{}
@@ -108,31 +114,70 @@ func (s *Server) SetDiffSettings(d DiffSettings) error {
 	return nil
 }
 
-// Listen binds the listening socket.
+// Listen binds the plain TCP listener and, when configured, the TLS listener.
 func (s *Server) Listen() error {
 	ln, err := net.Listen("tcp", s.cfg.Listen)
 	if err != nil {
 		return err
 	}
 	s.ln = ln
+	if s.cfg.ListenTLS != "" {
+		cert, err := tls.LoadX509KeyPair(s.cfg.TLSCert, s.cfg.TLSKey)
+		if err != nil {
+			_ = s.ln.Close()
+			return fmt.Errorf("load stratum tls keypair: %w", err)
+		}
+		tlsCfg := &tls.Config{
+			Certificates: []tls.Certificate{cert},
+			MinVersion:   tls.VersionTLS12,
+		}
+		lnTLS, err := tls.Listen("tcp", s.cfg.ListenTLS, tlsCfg)
+		if err != nil {
+			_ = s.ln.Close()
+			return fmt.Errorf("listen stratum tls: %w", err)
+		}
+		s.lnTLS = lnTLS
+	}
 	return nil
 }
 
-// Addr returns the bound address.
+// Addr returns the bound plain TCP address.
 func (s *Server) Addr() string { return s.ln.Addr().String() }
 
-// Serve accepts connections until Close.
+// AddrTLS returns the bound TLS address, or "" if TLS is disabled.
+func (s *Server) AddrTLS() string {
+	if s.lnTLS == nil {
+		return ""
+	}
+	return s.lnTLS.Addr().String()
+}
+
+// Serve accepts connections on TCP (and TLS if enabled) until Close.
 func (s *Server) Serve(ctx context.Context) error {
 	go s.housekeeping(ctx)
+	var acceptWG sync.WaitGroup
+	if s.lnTLS != nil {
+		acceptWG.Add(1)
+		go func() {
+			defer acceptWG.Done()
+			s.serveListener(ctx, s.lnTLS)
+		}()
+	}
+	s.serveListener(ctx, s.ln)
+	acceptWG.Wait()
+	return nil
+}
+
+func (s *Server) serveListener(ctx context.Context, ln net.Listener) {
 	var backoff time.Duration
 	for {
-		conn, err := s.ln.Accept()
+		conn, err := ln.Accept()
 		if err != nil {
 			s.mu.Lock()
 			closing := s.closing
 			s.mu.Unlock()
 			if closing || errors.Is(err, net.ErrClosed) {
-				return nil
+				return
 			}
 			// Temporary errors (e.g. EMFILE): back off instead of spinning.
 			if backoff == 0 {
@@ -207,6 +252,9 @@ func (s *Server) Close() {
 	s.mu.Unlock()
 	if s.ln != nil {
 		s.ln.Close()
+	}
+	if s.lnTLS != nil {
+		s.lnTLS.Close()
 	}
 	for _, sess := range all {
 		sess.close("server shutdown")
