@@ -195,3 +195,51 @@ func TestLTCVardiffDefaults(t *testing.T) {
 		t.Fatalf("BTC page changed: %q", c.UI.Style)
 	}
 }
+
+func TestStratumTLSValidation(t *testing.T) {
+	base := map[string]string{"WB_RPC_USER": "u", "WB_RPC_PASSWORD": "p", "WB_PAYOUT_ADDRESS": "x"}
+	with := func(kv map[string]string) map[string]string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for k, v := range kv {
+			m[k] = v
+		}
+		return m
+	}
+	// All three unset is valid (TLS disabled).
+	c, err := Load("", env(base))
+	if err != nil {
+		t.Fatalf("no TLS should be valid: %v", err)
+	}
+	if c.Stratum.ListenTLS != "" || c.Stratum.TLSCert != "" || c.Stratum.TLSKey != "" {
+		t.Fatalf("expected empty TLS defaults: %+v", c.Stratum)
+	}
+	// Partial TLS config must fail validation.
+	for _, partial := range []map[string]string{
+		{"WB_LISTEN_TLS": "0.0.0.0:62024"},
+		{"WB_TLS_CERT": "/c.pem"},
+		{"WB_TLS_KEY": "/k.pem"},
+		{"WB_LISTEN_TLS": "0.0.0.0:62024", "WB_TLS_CERT": "/c.pem"},
+		{"WB_LISTEN_TLS": "0.0.0.0:62024", "WB_TLS_KEY": "/k.pem"},
+		{"WB_TLS_CERT": "/c.pem", "WB_TLS_KEY": "/k.pem"},
+		{"WB_LISTEN_TLS": "not-a-hostport", "WB_TLS_CERT": "/c.pem", "WB_TLS_KEY": "/k.pem"},
+	} {
+		if _, err := Load("", env(with(partial))); err == nil {
+			t.Errorf("expected error for partial/invalid TLS config %v", partial)
+		}
+	}
+	// All three set cleanly passes validation.
+	c, err = Load("", env(with(map[string]string{
+		"WB_LISTEN_TLS": "0.0.0.0:62024",
+		"WB_TLS_CERT":   "/certs/fullchain.pem",
+		"WB_TLS_KEY":    "/certs/privkey.pem",
+	})))
+	if err != nil {
+		t.Fatalf("full TLS config rejected: %v", err)
+	}
+	if c.Stratum.ListenTLS != "0.0.0.0:62024" || c.Stratum.TLSCert != "/certs/fullchain.pem" || c.Stratum.TLSKey != "/certs/privkey.pem" {
+		t.Fatalf("TLS env vars not applied: %+v", c.Stratum)
+	}
+}

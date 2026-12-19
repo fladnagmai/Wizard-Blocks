@@ -242,7 +242,9 @@ func (e *Engine) Start(ctx context.Context) error {
 
 	v := e.cfg.Vardiff
 	e.srv = stratum.NewServer(stratum.Config{
-		Listen: e.cfg.Stratum.Listen, Extranonce2Size: e.cfg.Stratum.Extranonce2Size,
+		Listen: e.cfg.Stratum.Listen, ListenTLS: e.cfg.Stratum.ListenTLS,
+		TLSCert: e.cfg.Stratum.TLSCert, TLSKey: e.cfg.Stratum.TLSKey,
+		Extranonce2Size: e.cfg.Stratum.Extranonce2Size,
 		VersionRollingMask: e.cfg.VersionMask(),
 		MaxConnections:     e.cfg.Stratum.MaxConnections, MaxConnsPerIP: e.cfg.Stratum.MaxConnsPerIP,
 		AuthTimeout:  time.Duration(e.cfg.Stratum.AuthTimeoutS) * time.Second,
@@ -278,7 +280,7 @@ func (e *Engine) Start(ctx context.Context) error {
 			return fmt.Errorf("ui listen: %w", err)
 		}
 	}
-	e.log.Info("listening", "stratum", e.srv.Addr(), "api", e.api.Addr(), "ui", e.UIAddr(), "payout_mode", e.cfg.Payout.Mode)
+	e.log.Info("listening", "stratum", e.srv.Addr(), "stratum_tls", e.srv.AddrTLS(), "api", e.api.Addr(), "ui", e.UIAddr(), "payout_mode", e.cfg.Payout.Mode)
 	return nil
 }
 

@@ -51,6 +51,9 @@ type Payout struct {
 // Stratum configures the miner-facing server.
 type Stratum struct {
 	Listen             string  `json:"listen"`
+	ListenTLS          string  `json:"listen_tls"`
+	TLSCert            string  `json:"tls_cert"`
+	TLSKey             string  `json:"tls_key"`
 	PublicPort         int     `json:"public_port"` // port miners connect to, if different (e.g. Docker host mapping); UI display only
 	Extranonce2Size    int     `json:"extranonce2_size"`
 	VersionRollingMask string  `json:"version_rolling_mask"`
@@ -195,7 +198,9 @@ func (c *Config) applyEnv(env func(string) string) error {
 		"WB_RPC_PASSWORD": &c.Node.RPCPassword, "WB_RPC_COOKIE_FILE": &c.Node.RPCCookieFile,
 		"WB_ZMQ_HASHBLOCK": &c.Node.ZMQHashBlock, "WB_PAYOUT_MODE": &c.Payout.Mode,
 		"WB_PAYOUT_ADDRESS": &c.Payout.Address, "WB_COINBASE_TAG": &c.Payout.CoinbaseTag,
-		"WB_STRATUM_LISTEN": &c.Stratum.Listen, "WB_VERSION_ROLLING_MASK": &c.Stratum.VersionRollingMask,
+		"WB_STRATUM_LISTEN": &c.Stratum.Listen, "WB_LISTEN_TLS": &c.Stratum.ListenTLS,
+		"WB_TLS_CERT": &c.Stratum.TLSCert, "WB_TLS_KEY": &c.Stratum.TLSKey,
+		"WB_VERSION_ROLLING_MASK": &c.Stratum.VersionRollingMask,
 		"WB_API_LISTEN": &c.API.Listen, "WB_LOG_LEVEL": &c.Log.Level, "WB_LOG_FORMAT": &c.Log.Format,
 		"WB_DOGE_RPC_URL": &c.Doge.RPCURL, "WB_DOGE_RPC_USER": &c.Doge.RPCUser, "WB_DOGE_RPC_PASSWORD": &c.Doge.RPCPassword,
 		"WB_DOGE_RPC_COOKIE_FILE": &c.Doge.RPCCookieFile, "WB_DOGE_ZMQ_HASHBLOCK": &c.Doge.ZMQHashBlock,
@@ -399,6 +404,19 @@ func (c *Config) Validate() error {
 	}
 	if v.FixedDiff != 0 && (v.FixedDiff < v.Min || v.FixedDiff > v.Max) {
 		add("vardiff fixed_diff (FIXED_DIFF) must be 0 or within min..max")
+	}
+	tlsSet := 0
+	for _, v := range []string{c.Stratum.ListenTLS, c.Stratum.TLSCert, c.Stratum.TLSKey} {
+		if strings.TrimSpace(v) != "" {
+			tlsSet++
+		}
+	}
+	if tlsSet > 0 && tlsSet < 3 {
+		add("stratum TLS requires all three of listen_tls (WB_LISTEN_TLS), tls_cert (WB_TLS_CERT), and tls_key (WB_TLS_KEY)")
+	} else if tlsSet == 3 {
+		if _, port, err := net.SplitHostPort(c.Stratum.ListenTLS); err != nil || port == "" {
+			add("stratum.listen_tls must be host:port, got %q", c.Stratum.ListenTLS)
+		}
 	}
 	for name, addr := range map[string]string{"stratum.listen": c.Stratum.Listen, "api.listen": c.API.Listen, "ui.listen": c.UI.Listen} {
 		if addr == "" && name == "ui.listen" {
