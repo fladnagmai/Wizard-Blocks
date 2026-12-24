@@ -11,7 +11,7 @@ services:
   engine:
     # Same multi-arch image as the BCH app (.github/workflows/image.yml),
     # run as the BTC engine with the simple UI.
-    image: ghcr.io/fladnagmai/wizard-blocks:1.0.1-beta@sha256:1657c07a3b34386adecf54c42212a20def58dd7297d22df2cb7cee44edebd0ee
+    image: ghcr.io/fladnagmai/wizard-blocks:1.0.3-beta@sha256:cf67f9a80bdfe568dfdd1ebe588b65789e00b779cc0cf70c1e4dfb8107c0c4be
     user: "1000:1000"
     restart: on-failure
     stop_grace_period: 90s          # lets an in-flight block submission finish
