@@ -494,10 +494,10 @@ function describe(hit) {
   if (!hit) return null;
   if (hit.id.startsWith('hero:')) {
     const name = hit.name, w = lastWorkers.find((x) => x.name === name), d = demo.find((x) => x.name === name);
-    return { title: hit.label, name, hr: w ? w.hashrate_1m : d ? d.hr : 0 };
+    return { title: hit.label, name, hr: w ? w.hashrate_live : d ? d.hr : 0 };
   }
   const ws = lastWorkers.filter((w) => characterOf(w.name) === hit.id && w.connections > 0);
-  return { title: CHARACTER_NAMES[hit.id], name: ws.map((w) => w.name).join(', ') || (hit.id === 'wizard' ? 'ernie' : '—'), hr: ws.reduce((a, w) => a + (w.hashrate_1m || 0), 0) };
+  return { title: CHARACTER_NAMES[hit.id], name: ws.map((w) => w.name).join(', ') || (hit.id === 'wizard' ? 'ernie' : '—'), hr: ws.reduce((a, w) => a + (w.hashrate_live || 0), 0) };
 }
 function showTip(ev) {
   const cv = $('#scene'), r = cv.getBoundingClientRect();
