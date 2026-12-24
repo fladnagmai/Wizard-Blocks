@@ -83,9 +83,9 @@ func TestRounds(t *testing.T) {
 func TestLuckResetsOnlyOnFoundBlock(t *testing.T) {
 	dir := t.TempDir()
 	c := New("bch", "t", dir)
-	c.SetTemplate(func(ti *TemplateInfo) { ti.PrevHash = "a" })
+	c.SetTemplate(func(ti *TemplateInfo) { ti.PrevHash = "a"; ti.NetworkDiff = 1000 })
 	c.ShareAccepted("w", 10, 500, "x")
-	c.SetTemplate(func(ti *TemplateInfo) { ti.PrevHash = "b" }) // new job: no reset
+	c.SetTemplate(func(ti *TemplateInfo) { ti.PrevHash = "b"; ti.NetworkDiff = 1000 }) // new job: no reset
 	c.ShareAccepted("w", 10, 20, "x")
 	l := c.Snapshot().Pool.Luck
 	if l.SumDiff != 20 || l.BestDiff != 500 || l.Shares != 2 {
@@ -219,6 +219,38 @@ func TestAuxEffortIsPerChain(t *testing.T) {
 	}
 }
 
+func TestHashrateCompletedBucketsNoBias(t *testing.T) {
+	var r rateWindow
+	t0 := time.Unix(1_800_000_000, 0)
+	const h1 = 4294967296.0
+	for s := 0; s < 120; s++ {
+		r.add(t0.Add(time.Duration(s)*time.Second), 1)
+	}
+	for _, off := range []int{0, 5, 9} {
+		if got := r.hashrate(t0.Add(time.Duration(120+off)*time.Second), time.Minute, h1); got != h1 {
+			t.Fatalf("offset %ds: got %g, want %g", off, got, h1)
+		}
+	}
+	var y rateWindow
+	for s := 0; s < 10; s++ {
+		y.add(t0.Add(time.Duration(s)*time.Second), 1)
+	}
+	if got, want := y.hashrate(t0.Add(5*time.Second), time.Minute, h1), 10*h1/30; got != want {
+		t.Fatalf("young worker in-progress bucket: got %g, want %g", got, want)
+	}
+}
+
+func TestLuckIgnoresZeroDiffAndStaleRound(t *testing.T) {
+	c := New("bch", "t", "")
+	c.SetTemplate(func(ti *TemplateInfo) { ti.PrevHash = "z"; ti.Height = 10; ti.NetworkDiff = 0 })
+	c.ShareAcceptedOn("z", "w", 10, 50, "x")
+	c.ShareAcceptedOn("long-gone", "w", 10, 50, "x")
+	l := c.Snapshot().Pool.Luck
+	if l.Shares != 0 || l.SumDiff != 0 || l.Effort != 0 {
+		t.Fatalf("expected zero luck stats, got %+v", l)
+	}
+}
+
 // The live figure is the average of the 3.5 minutes before the last minute
 // boundary: it stays the same throughout a minute and changes only at the
 // next boundary.
@@ -300,5 +332,37 @@ func TestStaleIsNotRejected(t *testing.T) {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("metrics missing %q", want)
 		}
+	}
+}
+
+func TestHashrateCompletedBucketsNoBias(t *testing.T) {
+	var r rateWindow
+	t0 := time.Unix(1_800_000_000, 0)
+	const h1 = 4294967296.0
+	for s := 0; s < 120; s++ {
+		r.add(t0.Add(time.Duration(s)*time.Second), 1)
+	}
+	for _, off := range []int{0, 5, 9} {
+		if got := r.hashrate(t0.Add(time.Duration(120+off)*time.Second), time.Minute, h1); got != h1 {
+			t.Fatalf("offset %ds: got %g, want %g", off, got, h1)
+		}
+	}
+	var y rateWindow
+	for s := 0; s < 10; s++ {
+		y.add(t0.Add(time.Duration(s)*time.Second), 1)
+	}
+	if got, want := y.hashrate(t0.Add(5*time.Second), time.Minute, h1), 10*h1/30; got != want {
+		t.Fatalf("young worker in-progress bucket: got %g, want %g", got, want)
+	}
+}
+
+func TestLuckIgnoresZeroDiffAndStaleRound(t *testing.T) {
+	c := New("bch", "t", "")
+	c.SetTemplate(func(ti *TemplateInfo) { ti.PrevHash = "z"; ti.Height = 10; ti.NetworkDiff = 0 })
+	c.ShareAcceptedOn("z", "w", 10, 50, "x")
+	c.ShareAcceptedOn("long-gone", "w", 10, 50, "x")
+	l := c.Snapshot().Pool.Luck
+	if l.Shares != 0 || l.SumDiff != 0 || l.Effort != 0 {
+		t.Fatalf("expected zero luck stats, got %+v", l)
 	}
 }
