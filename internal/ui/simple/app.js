@@ -51,7 +51,7 @@ function fmtSecs(v) {
   if (v < 7200) return `${(v / 60).toFixed(0)} min`;
   if (v < 172800) return `${(v / 3600).toFixed(1)} h`;
   if (v < 63072000) return `${(v / 86400).toFixed(1)} d`;
-  return `${(v / 31536000).toFixed(1)} y`;
+  return `${(v / 31557600).toFixed(1)} y`;
 }
 const pct = (v) => (v == null ? '—' : v < 0.01 ? (v * 100).toExponential(1) + ' %' : (v * 100).toFixed(2) + ' %');
 // Chance of a block as odds "1:N" (v is a probability, 0..1).
