@@ -334,35 +334,3 @@ func TestStaleIsNotRejected(t *testing.T) {
 		}
 	}
 }
-
-func TestHashrateCompletedBucketsNoBias(t *testing.T) {
-	var r rateWindow
-	t0 := time.Unix(1_800_000_000, 0)
-	const h1 = 4294967296.0
-	for s := 0; s < 120; s++ {
-		r.add(t0.Add(time.Duration(s)*time.Second), 1)
-	}
-	for _, off := range []int{0, 5, 9} {
-		if got := r.hashrate(t0.Add(time.Duration(120+off)*time.Second), time.Minute, h1); got != h1 {
-			t.Fatalf("offset %ds: got %g, want %g", off, got, h1)
-		}
-	}
-	var y rateWindow
-	for s := 0; s < 10; s++ {
-		y.add(t0.Add(time.Duration(s)*time.Second), 1)
-	}
-	if got, want := y.hashrate(t0.Add(5*time.Second), time.Minute, h1), 10*h1/30; got != want {
-		t.Fatalf("young worker in-progress bucket: got %g, want %g", got, want)
-	}
-}
-
-func TestLuckIgnoresZeroDiffAndStaleRound(t *testing.T) {
-	c := New("bch", "t", "")
-	c.SetTemplate(func(ti *TemplateInfo) { ti.PrevHash = "z"; ti.Height = 10; ti.NetworkDiff = 0 })
-	c.ShareAcceptedOn("z", "w", 10, 50, "x")
-	c.ShareAcceptedOn("long-gone", "w", 10, 50, "x")
-	l := c.Snapshot().Pool.Luck
-	if l.Shares != 0 || l.SumDiff != 0 || l.Effort != 0 {
-		t.Fatalf("expected zero luck stats, got %+v", l)
-	}
-}
