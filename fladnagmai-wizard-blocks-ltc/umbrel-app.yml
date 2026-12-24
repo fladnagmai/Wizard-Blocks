@@ -2,7 +2,7 @@ manifestVersion: 1
 id: fladnagmai-wizard-blocks-ltc
 category: crypto
 name: Wizard-Blocks³
-version: "1.0.1-beta"
+version: "1.0.3-beta"
 tagline: Solo-mine Litecoin and merge-mine Dogecoin and Pepecoin on your own nodes
 icon: https://raw.githubusercontent.com/fladnagmai/Wizard-Blocks/main/fladnagmai-wizard-blocks-ltc/icon.svg
 description: >-
@@ -28,7 +28,7 @@ description: >-
   can see real blocks are being built correctly before one is found.
 
 releaseNotes: >-
-  Beta.
+  Beta. Fixed completed-bucket hashrate bias, added stale/zero-diff effort guard, switched hover tooltips to live hashrate, and unified year length to 365.25 days.
 developer: fladnagmai
 website: https://github.com/fladnagmai/Wizard-Blocks
 dependencies:
