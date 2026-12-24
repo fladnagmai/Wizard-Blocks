@@ -41,14 +41,18 @@ func (r *rateWindow) add(now time.Time, diff float64) {
 
 // hashrate returns H/s over the trailing window: Σdiff · diff1Hashes / seconds
 // (diff1Hashes: 2^32 for SHA-256d, 2^16 for Scrypt shares).
+// Sums the n completed 10 s buckets before the current in-progress bucket so readings are not systematically diluted.
 func (r *rateWindow) hashrate(now time.Time, window time.Duration, diff1Hashes float64) float64 {
 	if r.first.IsZero() {
 		return 0
 	}
 	e := now.Unix() / bucketSecs
 	n := int64(window.Seconds()) / bucketSecs
+	if n <= 0 {
+		return 0
+	}
 	sum := 0.0
-	for k := int64(0); k < n && k < numBuckets; k++ {
+	for k := int64(1); k <= n && k <= numBuckets; k++ {
 		i := (e - k) % numBuckets
 		if i < 0 {
 			i += numBuckets
@@ -58,9 +62,20 @@ func (r *rateWindow) hashrate(now time.Time, window time.Duration, diff1Hashes f
 		}
 	}
 	secs := window.Seconds()
-	// For a worker younger than the window, divide by its age (≥ 30 s) so
-	// early readings are not diluted.
-	if age := now.Sub(r.first).Seconds(); age < secs {
+	// For a worker younger than the window, divide by the completed time
+	// since its first share (≥ 30 s) so early readings are not diluted.
+	if age := float64(e*bucketSecs) - float64(r.first.Unix()); age < secs {
+		if age <= 0 {
+			// No completed bucket yet: include the in-progress bucket over the 30 s floor.
+			i := e % numBuckets
+			if i < 0 {
+				i += numBuckets
+			}
+			if r.stamps[i] == e {
+				return r.buckets[i] * diff1Hashes / 30
+			}
+			return 0
+		}
 		secs = math.Max(age, 30)
 	}
 	return sum * diff1Hashes / secs
@@ -400,14 +415,6 @@ func (c *Collector) ShareAcceptedOn(prevHash, worker string, shareDiff, achieved
 	if achieved > c.bestDiff {
 		c.bestDiff, c.bestWorker = achieved, worker
 	}
-	if c.luck.Since.IsZero() {
-		c.luck.Since = now
-	}
-	c.luck.Shares++
-	c.luck.SumDiff += shareDiff
-	if achieved > c.luck.BestDiff {
-		c.luck.BestDiff = achieved
-	}
 	for _, a := range c.aux {
 		if a.Merged && a.NetworkDiff > 0 {
 			if a.Luck.Since.IsZero() {
@@ -426,6 +433,14 @@ func (c *Collector) ShareAcceptedOn(prevHash, worker string, shareDiff, achieved
 		return // a round too old to be kept
 	}
 	if nd := r.NetworkDiff; nd > 0 {
+		if c.luck.Since.IsZero() {
+			c.luck.Since = now
+		}
+		c.luck.Shares++
+		c.luck.SumDiff += shareDiff
+		if achieved > c.luck.BestDiff {
+			c.luck.BestDiff = achieved
+		}
 		c.luck.Effort += shareDiff / nd
 		if pct := achieved / nd * 100; pct < 100 && pct > c.luck.BestDropPct {
 			c.luck.BestDropPct, c.luck.BestDropHeight = pct, r.Height
