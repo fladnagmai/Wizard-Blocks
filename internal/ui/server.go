@@ -474,7 +474,7 @@ func (s *Server) BuildState(maxBlocks, maxRounds int) State {
 	}
 	st.Derived.OddsDay = odds(hr, blockHashes, 86400)
 	st.Derived.OddsWeek = odds(hr, blockHashes, 7*86400)
-	st.Derived.OddsYear = odds(hr, blockHashes, 365*86400)
+	st.Derived.OddsYear = odds(hr, blockHashes, 365.25*86400)
 	st.Derived.StaleShares = snap.Pool.Stale
 	if l := snap.Pool.Luck; l.Shares > 0 {
 		v := l.Effort * 100
@@ -490,7 +490,7 @@ func (s *Server) BuildState(maxBlocks, maxRounds int) State {
 				e := bh / hr
 				v.ExpectedBlockS = &e
 			}
-			v.OddsDay, v.OddsWeek, v.OddsYear = odds(hr, bh, 86400), odds(hr, bh, 7*86400), odds(hr, bh, 365*86400)
+			v.OddsDay, v.OddsWeek, v.OddsYear = odds(hr, bh, 86400), odds(hr, bh, 7*86400), odds(hr, bh, 365.25*86400)
 		}
 		parent := ChainView{Merged: true, Connected: snap.Node.Connected, Synced: snap.Node.Synced, ZMQ: snap.Node.ZMQConnected,
 			Height: snap.Node.Height, NetworkDiff: nd, PayoutAddress: st.Stratum.PayoutAddress,
